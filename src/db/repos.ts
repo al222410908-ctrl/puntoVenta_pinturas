@@ -46,6 +46,7 @@ export interface CartLine {
   unitPrice: number
   /** Precio por presentación si la presentación tiene precio propio (ej. 1 medio = $60) */
   salePrice?: number
+  customTotal?: number
   cost: number
 }
 
@@ -54,8 +55,13 @@ export function cartToQuoteItems(lines: CartLine[]): QuoteItem[] {
     const factor = presentationFactor({ unit: l.unit, salePresentations: l.presentations }, l.saleUnit)
     const baseQty = isLiquid(l.unit) && isLiquid(l.saleUnit)
       ? fromExactLiters(toExactLiters(l.qty, l.saleUnit), l.unit)
-      : round2(l.baseQty ?? toBaseQty(l.qty, factor, l.saleUnit, l.unit))
-    const lineTotal = l.salePrice != null ? round2(l.qty * l.salePrice) : round2(baseQty * l.unitPrice)
+      : (l.baseQty ?? toBaseQty(l.qty, factor, l.saleUnit, l.unit))
+    const lineTotal =
+      l.customTotal != null
+        ? round2(l.customTotal)
+        : l.salePrice != null
+          ? round2(l.qty * l.salePrice)
+          : round2(baseQty * l.unitPrice)
     const unitPrice = l.salePrice != null ? round2(l.salePrice / (factor || 1)) : l.unitPrice
     return {
       productId: l.productId,
@@ -133,8 +139,13 @@ export function cartToItems(lines: CartLine[]): SaleItem[] {
     const factor = presentationFactor({ unit: l.unit, salePresentations: l.presentations }, l.saleUnit)
     const baseQty = isLiquid(l.unit) && isLiquid(l.saleUnit)
       ? fromExactLiters(toExactLiters(l.qty, l.saleUnit), l.unit)
-      : round2(l.baseQty ?? toBaseQty(l.qty, factor, l.saleUnit, l.unit))
-    const lineTotal = l.salePrice != null ? round2(l.qty * l.salePrice) : round2(baseQty * l.unitPrice)
+      : (l.baseQty ?? toBaseQty(l.qty, factor, l.saleUnit, l.unit))
+    const lineTotal =
+      l.customTotal != null
+        ? round2(l.customTotal)
+        : l.salePrice != null
+          ? round2(l.qty * l.salePrice)
+          : round2(baseQty * l.unitPrice)
     const unitPrice = l.salePrice != null ? round2(l.salePrice / (factor || 1)) : l.unitPrice
     return {
       productId: l.productId,

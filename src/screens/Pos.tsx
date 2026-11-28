@@ -348,7 +348,7 @@ export default function Pos() {
     })
   }
 
-  const setLineQty = (productId: string, saleUnit: Unit, qty: number) => {
+  const setLineQty = (productId: string, saleUnit: Unit, qty: number, customTotal?: number) => {
     if (qty < 0) return
     const product = products.find((p) => p.id === productId)
     const factor = product ? factorOf(product, saleUnit) : 1
@@ -382,12 +382,12 @@ export default function Pos() {
           const maxBase = Math.max(0, round2(product.stock - otherBase))
           const maxQty = fromBaseQty(maxBase, factor, product.unit, saleUnit)
           return prev.map((l) =>
-            l.productId === productId && l.saleUnit === saleUnit ? { ...l, qty: maxQty, baseQty: maxBase } : l,
+            l.productId === productId && l.saleUnit === saleUnit ? { ...l, qty: maxQty, baseQty: maxBase, customTotal: undefined } : l,
           )
         }
       }
       return prev.map((l) =>
-        l.productId === productId && l.saleUnit === saleUnit ? { ...l, qty, baseQty: nextBase } : l,
+        l.productId === productId && l.saleUnit === saleUnit ? { ...l, qty, baseQty: nextBase, customTotal } : l,
       )
     })
   }
@@ -2028,7 +2028,54 @@ export default function Pos() {
 }
 
 function lineTotal(l: CartLine): number {
+  if (l.customTotal != null) return round2(l.customTotal)
   return l.salePrice != null ? round2(l.qty * l.salePrice) : round2(l.baseQty * l.unitPrice)
+}
+
+function KgPesosInput({
+  amount,
+  unitPrice,
+  onCommit,
+}: {
+  amount: number
+  unitPrice: number
+  onCommit: (kg: number, pesos: number) => void
+}) {
+  const [focused, setFocused] = useState(false)
+  const [draft, setDraft] = useState('')
+
+  const displayVal = focused ? draft : amount > 0 ? String(Number(amount.toFixed(2))) : ''
+
+  return (
+    <div
+      className="ml-1 flex items-center rounded-lg border border-amber-300/80 bg-amber-50/70 px-1.5 py-0.5 dark:border-amber-700/60 dark:bg-amber-950/30"
+      title="Vender por importe exacto en pesos ($): calcula el gramaje automáticamente"
+    >
+      <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mr-0.5">$</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        placeholder="Pesos"
+        value={displayVal}
+        onFocus={(e) => {
+          setFocused(true)
+          setDraft(amount > 0 ? String(Number(amount.toFixed(2))) : '')
+          e.target.select()
+        }}
+        onChange={(e) => {
+          const val = e.target.value.replace(/[^0-9.]/g, '')
+          setDraft(val)
+          const pesos = parseFloat(val)
+          if (!isNaN(pesos) && pesos > 0 && unitPrice > 0) {
+            const kg = Math.max(0.001, Math.round((pesos / unitPrice) * 1000) / 1000)
+            onCommit(kg, round2(pesos))
+          }
+        }}
+        onBlur={() => setFocused(false)}
+        className="w-14 bg-transparent text-center text-xs font-bold text-amber-900 dark:text-amber-200 outline-none"
+      />
+    </div>
+  )
 }
 
 function quickButtons(l: CartLine): { unit: Unit; qty: number; label: string }[] {
@@ -2078,7 +2125,7 @@ function CartPanel({
   cartTotal: number
   business?: BusinessInfo | null
   bucketCardInfo?: BucketCardInfo
-  setLineQty: (productId: string, saleUnit: Unit, qty: number) => void
+  setLineQty: (productId: string, saleUnit: Unit, qty: number, customTotal?: number) => void
   setLineUnitAndQty: (productId: string, fromUnit: Unit, toUnit: Unit, qty: number) => void
   removeLine: (productId: string, saleUnit: Unit) => void
   onPay: () => void
@@ -2248,25 +2295,11 @@ function CartPanel({
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
-                            <div className="ml-1 flex items-center rounded-lg border border-amber-300/80 bg-amber-50/70 px-1.5 py-0.5 dark:border-amber-700/60 dark:bg-amber-950/30" title="Vender por importe en pesos ($): calcula el gramaje automáticamente">
-                              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mr-0.5">$</span>
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                placeholder="Pesos"
-                                value={lineTotal(l) > 0 ? Number(lineTotal(l).toFixed(2)) : ''}
-                                onChange={(e) => {
-                                  const pesos = Math.max(0, parseFloat(e.target.value) || 0)
-                                  const unitP = l.salePrice ?? l.unitPrice
-                                  if (unitP > 0 && pesos > 0) {
-                                    const kg = Math.round((pesos / unitP) * 1000) / 1000
-                                    setLineQty(l.productId, l.saleUnit, Math.max(0.001, kg))
-                                  }
-                                }}
-                                className="w-14 bg-transparent text-center text-xs font-bold text-amber-900 dark:text-amber-200 outline-none"
-                              />
-                            </div>
+                            <KgPesosInput
+                              amount={lineTotal(l)}
+                              unitPrice={l.salePrice ?? l.unitPrice}
+                              onCommit={(kg, pesos) => setLineQty(l.productId, l.saleUnit, kg, pesos)}
+                            />
                           </div>
                           <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
                             ⚖️ Entregar: {Math.round(l.qty * 1000)} g ({Number(l.qty.toFixed(3))} kg)
