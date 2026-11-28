@@ -215,7 +215,13 @@ export default function App() {
         window.dispatchEvent(new CustomEvent('pos:add_to_cart', { detail: product }))
         toast.success(`${product.name} agregado al carrito`)
       } else {
-        setScannedProduct(product)
+        try {
+          sessionStorage.setItem('pos_pending_scan_product', JSON.stringify(product))
+        } catch {
+          // noop
+        }
+        setTab('vender')
+        toast.success(`${product.name} agregado al carrito`)
       }
     } else {
       toast.error(`Código ${code} no encontrado en el inventario`)

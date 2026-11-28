@@ -980,12 +980,17 @@ function ScanReceptionModal({
     return map
   }, [products])
 
-  // Escaneo continuo (lector de código de barras o texto)
+  // Escaneo continuo o código dictado por el repartidor (ej. "12 36 1" o "12361*5")
   const handleScan = (val: string) => {
-    const query = val.trim().toLowerCase().replace(/\s|-/g, '')
+    const raw = val.trim()
+    if (!raw) return
+    const starParts = raw.split('*')
+    const codePart = starParts[0] ?? ''
+    const qtyToAdd = starParts[1] ? Math.max(0.01, round2(Number(starParts[1]) || 1)) : 1
+    const query = codePart.trim().toLowerCase().replace(/\s|-/g, '')
     if (!query) return
 
-    // Buscar si el producto escaneado pertenece a la orden
+    // Buscar si el producto escaneado/dictado pertenece a la orden
     const itemInOrder = order.items.find((it) => {
       const p = productMap.get(it.productId)
       const barcodeClean = (p?.barcode ?? '').replace(/\s|-/g, '').toLowerCase()
@@ -996,19 +1001,21 @@ function ScanReceptionModal({
 
     if (itemInOrder) {
       const cur = counts[itemInOrder.productId] ?? 0
-      const next = round2(cur + 1)
+      const next = round2(cur + qtyToAdd)
       setCounts((prev) => ({ ...prev, [itemInOrder.productId]: next }))
       playBeep(true)
 
-      if (next >= itemInOrder.qty) {
+      if (next > itemInOrder.qty) {
+        toast.warning(`⚠️ ¡Llegan de más! ${itemInOrder.name}: ${next} de ${itemInOrder.qty}`)
+      } else if (next === itemInOrder.qty) {
         toast.success(`✅ ${itemInOrder.name}: ¡Completado! (${next}/${itemInOrder.qty})`)
       } else {
-        toast.success(`+1 ${itemInOrder.name} (${next}/${itemInOrder.qty})`, { duration: 1500 })
+        toast.success(`+${qtyToAdd} ${itemInOrder.name} (${next}/${itemInOrder.qty})`, { duration: 1500 })
       }
       setScanInput('')
     } else {
       playBeep(false)
-      toast.error(`⚠️ El producto escaneado "${val}" NO pertenece a esta orden de compra`, { duration: 3000 })
+      toast.error(`⚠️ El código "${codePart}" NO pertenece a esta orden de compra`, { duration: 3000 })
     }
     inputRef.current?.focus()
   }
@@ -1097,7 +1104,7 @@ function ScanReceptionModal({
                     handleScan(scanInput)
                   }
                 }}
-                placeholder="Pistolea el código de barras o escribe para buscar…"
+                placeholder="Pistolea o dicta código (ej. 12 36 1 ó 12361*5)…"
                 className="input pl-9 pr-3 w-full font-mono text-sm"
               />
             </div>
@@ -1125,7 +1132,23 @@ function ScanReceptionModal({
 
         {/* Checklist interactivo de productos de la orden */}
         <div className="space-y-2 max-h-[360px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 pr-1">
-          {order.items.map((it) => {
+          {[...order.items]
+            .sort((a, b) => {
+              const q = scanInput.split('*')[0].trim().toLowerCase().replace(/\s|-/g, '')
+              if (!q) return 0
+              const pa = productMap.get(a.productId)
+              const pb = productMap.get(b.productId)
+              const ma =
+                (pa?.purchaseCode ?? '').replace(/\s|-/g, '').toLowerCase().includes(q) ||
+                (pa?.barcode ?? '').replace(/\s|-/g, '').toLowerCase().includes(q) ||
+                a.name.replace(/\s|-/g, '').toLowerCase().includes(q)
+              const mb =
+                (pb?.purchaseCode ?? '').replace(/\s|-/g, '').toLowerCase().includes(q) ||
+                (pb?.barcode ?? '').replace(/\s|-/g, '').toLowerCase().includes(q) ||
+                b.name.replace(/\s|-/g, '').toLowerCase().includes(q)
+              return Number(mb) - Number(ma)
+            })
+            .map((it) => {
             const p = productMap.get(it.productId)
             const count = counts[it.productId] ?? 0
             const isCompleted = count >= it.qty
@@ -1135,11 +1158,13 @@ function ScanReceptionModal({
               <div
                 key={it.productId}
                 className={`py-2.5 flex items-center justify-between gap-3 transition-colors rounded-lg px-2 ${
-                  isCompleted
-                    ? 'bg-emerald-50/60 dark:bg-emerald-950/20'
-                    : count > 0
-                      ? 'bg-amber-50/40 dark:bg-amber-950/10'
-                      : ''
+                  isOver
+                    ? 'bg-rose-50/70 dark:bg-rose-950/20'
+                    : isCompleted
+                      ? 'bg-emerald-50/60 dark:bg-emerald-950/20'
+                      : count > 0
+                        ? 'bg-amber-50/40 dark:bg-amber-950/10'
+                        : ''
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0 flex-1">

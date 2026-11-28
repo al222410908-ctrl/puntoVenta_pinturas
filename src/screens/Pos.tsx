@@ -498,6 +498,19 @@ export default function Pos() {
   useBarcodeScanner(handleScan, scannerActive, scanner.suffix, true)
 
   useEffect(() => {
+    try {
+      const pendingRaw = sessionStorage.getItem('pos_pending_scan_product')
+      if (pendingRaw) {
+        sessionStorage.removeItem('pos_pending_scan_product')
+        const pendingProd = JSON.parse(pendingRaw) as Product
+        if (pendingProd && pendingProd.id) {
+          addToCart(pendingProd)
+        }
+      }
+    } catch {
+      // noop
+    }
+
     const onExternalAdd = (e: Event) => {
       const custom = e as CustomEvent<Product>
       if (custom.detail) {
@@ -975,6 +988,7 @@ export default function Pos() {
                 onKeyDown={async (e) => {
                   if (e.key === 'Enter') {
                     const trimmed = search.trim()
+                    if (!trimmed) return
                     if (/^#?VTA-?\d+$/i.test(trimmed) || (trimmed.startsWith('#') && /^\d+$/.test(trimmed.slice(1)))) {
                       const folio = parseInt(trimmed.replace(/\D/g, ''), 10)
                       if (folio > 0) {
@@ -984,11 +998,29 @@ export default function Pos() {
                             setNoteSale(s)
                             setSearch('')
                             toast.success(`Nota de venta #${s.folio ?? folio} abierta en pantalla`)
+                            return
                           }
                         } catch {
                           // noop
                         }
                       }
+                    }
+
+                    // Permitir escanear incluso si había texto previo en el buscador (ej. "tinnher750123...")
+                    const cleanAll = normalizeSearch(trimmed).replace(/[\s\-_/.]/g, '')
+                    const matchedByCode = products.find((p) => {
+                      const bc = normalizeSearch(p.barcode ?? '').replace(/[\s\-_/.]/g, '')
+                      const pc = normalizeSearch(p.purchaseCode ?? '').replace(/[\s\-_/.]/g, '')
+                      return (
+                        (bc.length >= 3 && (bc === cleanAll || cleanAll.endsWith(bc))) ||
+                        (pc.length >= 3 && (pc === cleanAll || cleanAll.endsWith(pc)))
+                      )
+                    })
+                    if (matchedByCode) {
+                      e.preventDefault()
+                      addToCart(matchedByCode)
+                      setSearch('')
+                      toast.success(`${matchedByCode.name} agregado`)
                     }
                   }
                 }}
@@ -2192,30 +2224,54 @@ function CartPanel({
                   {/* Controles de cantidad y total de la línea */}
                   <div className="mt-2.5 flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800/80">
                     <div className="flex items-center gap-1.5">
-                      {l.saleUnit === 'kg' && l.fractional ? (
-                        <>
-                          <button
-                            onClick={() => setLineQty(l.productId, l.saleUnit, Math.max(0.1, round2(l.qty - 0.1)))}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          >
-                            <Minus className="h-3.5 w-3.5" />
-                          </button>
-                          <input
-                            value={Math.round(l.qty * 1000)}
-                            inputMode="numeric"
-                            onChange={(e) =>
-                              setLineQty(l.productId, l.saleUnit, (Math.max(0, Number(e.target.value) || 0)) / 1000)
-                            }
-                            className="w-16 rounded-lg border border-slate-200 px-1 py-1 text-center text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                          />
-                          <span className="text-xs font-semibold text-slate-400">g</span>
-                          <button
-                            onClick={() => setLineQty(l.productId, l.saleUnit, round2(l.qty + 0.1))}
-                            className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                          </button>
-                        </>
+                      {l.saleUnit === 'kg' ? (
+                        <div className="flex flex-col gap-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => setLineQty(l.productId, l.saleUnit, Math.max(0.05, Math.round((l.qty - 0.1) * 1000) / 1000))}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <Minus className="h-3.5 w-3.5" />
+                            </button>
+                            <input
+                              value={Math.round(l.qty * 1000)}
+                              inputMode="numeric"
+                              onChange={(e) =>
+                                setLineQty(l.productId, l.saleUnit, (Math.max(0, Number(e.target.value) || 0)) / 1000)
+                              }
+                              className="w-16 rounded-lg border border-slate-200 px-1 py-1 text-center text-xs font-semibold dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                            />
+                            <span className="text-xs font-semibold text-slate-400">g</span>
+                            <button
+                              onClick={() => setLineQty(l.productId, l.saleUnit, Math.round((l.qty + 0.1) * 1000) / 1000)}
+                              className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <Plus className="h-3.5 w-3.5" />
+                            </button>
+                            <div className="ml-1 flex items-center rounded-lg border border-amber-300/80 bg-amber-50/70 px-1.5 py-0.5 dark:border-amber-700/60 dark:bg-amber-950/30" title="Vender por importe en pesos ($): calcula el gramaje automáticamente">
+                              <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 mr-0.5">$</span>
+                              <input
+                                type="number"
+                                min="0"
+                                step="any"
+                                placeholder="Pesos"
+                                value={lineTotal(l) > 0 ? Number(lineTotal(l).toFixed(2)) : ''}
+                                onChange={(e) => {
+                                  const pesos = Math.max(0, parseFloat(e.target.value) || 0)
+                                  const unitP = l.salePrice ?? l.unitPrice
+                                  if (unitP > 0 && pesos > 0) {
+                                    const kg = Math.round((pesos / unitP) * 1000) / 1000
+                                    setLineQty(l.productId, l.saleUnit, Math.max(0.001, kg))
+                                  }
+                                }}
+                                className="w-14 bg-transparent text-center text-xs font-bold text-amber-900 dark:text-amber-200 outline-none"
+                              />
+                            </div>
+                          </div>
+                          <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                            ⚖️ Entregar: {Math.round(l.qty * 1000)} g ({Number(l.qty.toFixed(3))} kg)
+                          </span>
+                        </div>
                       ) : (l.saleUnit === 'litro' || l.saleUnit === 'metro') && l.fractional ? (
                         <>
                           <button

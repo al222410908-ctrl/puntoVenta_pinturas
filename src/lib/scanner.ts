@@ -68,12 +68,15 @@ export function useBarcodeScanner(
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return
 
-      // Si ignoreInModals está activo y hay un modal abierto o el foco está en un input/textarea,
+      // Si ignoreInModals está activo y hay un modal abierto o el foco está en un input/textarea
+      // (excepto #pos-search, donde sí permitimos escanear aunque haya texto escrito),
       // no interceptamos para no estorbar el registro/edición de productos u otros formularios
       if (ignoreInModals) {
         const isModalOpen = Boolean(document.querySelector('[role="dialog"]'))
-        const activeTag = document.activeElement?.tagName
-        if (isModalOpen || activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+        const activeEl = document.activeElement
+        const activeTag = activeEl?.tagName
+        const isPosSearch = activeEl?.id === 'pos-search'
+        if (isModalOpen || (!isPosSearch && (activeTag === 'INPUT' || activeTag === 'TEXTAREA'))) {
           return
         }
       }

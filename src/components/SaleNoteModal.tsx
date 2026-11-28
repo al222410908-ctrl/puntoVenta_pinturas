@@ -120,6 +120,43 @@ export function SaleNoteModal({
     }
   }, [sale, isTest])
 
+  // Atajos de teclado en Comprobante de Venta: Enter imprime y cierra; Esc cierra
+  useEffect(() => {
+    if (!currentSale || returnOpen) return
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+        setTimeout(() => {
+          document.getElementById('pos-search')?.focus()
+        }, 80)
+        return
+      }
+
+      if (e.key === 'Enter') {
+        const target = e.target as HTMLElement | null
+        const isInput =
+          target &&
+          (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+        if (isInput) return
+
+        e.preventDefault()
+        e.stopPropagation()
+        const biz = loadBusinessInfo()
+        printThermalSale(currentSale, biz, isTest)
+        onClose()
+        setTimeout(() => {
+          document.getElementById('pos-search')?.focus()
+        }, 120)
+      }
+    }
+
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [currentSale, returnOpen, isTest, onClose])
+
   if (!currentSale) return null
 
   const business = loadBusinessInfo()
@@ -445,6 +482,9 @@ export function SaleNoteModal({
               >
                 <Printer className="h-4.5 w-4.5 text-primary dark:text-emerald-400" />
                 <span>Imprimir Ticket Térmico (80mm)</span>
+                <kbd className="hidden sm:inline-block ml-1 px-1.5 py-0.5 text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded">
+                  Enter ↵
+                </kbd>
               </button>
 
               {/* Copiar Texto al Portapapeles */}
@@ -512,10 +552,13 @@ export function SaleNoteModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="btn-secondary px-4 py-3 rounded-xl font-bold text-xs"
+                className="btn-secondary px-4 py-3 rounded-xl font-bold text-xs flex items-center gap-1"
               >
-                <X className="h-4 w-4 mr-1 inline" />
-                Cerrar
+                <X className="h-4 w-4" />
+                <span>Cerrar</span>
+                <kbd className="hidden sm:inline-block ml-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold bg-slate-200/70 dark:bg-slate-700 rounded">
+                  Esc
+                </kbd>
               </button>
             </div>
           </div>
