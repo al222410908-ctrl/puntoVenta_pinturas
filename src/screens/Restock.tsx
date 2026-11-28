@@ -18,7 +18,9 @@ import {
   Search,
   X,
   AlertTriangle,
+  Sparkles,
 } from 'lucide-react'
+import { InvoiceAiReceptionModal } from '../components/InvoiceAiReceptionModal'
 import { matchesSearch } from '../lib/utils'
 import { db } from '../db/db'
 import {
@@ -110,6 +112,7 @@ function lineParts(p: Product | undefined, l: DraftLine, containers: Container[]
 
 export default function Restock() {
   const [tab, setTab] = useState<Tab>('sugerencia')
+  const [aiInvoiceOpen, setAiInvoiceOpen] = useState(false)
 
   // Datos reactivos para el Dashboard de KPIs
   const suggestions = useLiveQuery(() => restockSuggestions(), []) ?? []
@@ -206,21 +209,32 @@ export default function Restock() {
           </div>
         </div>
 
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'sugerencia', label: `Sugerencia Inteligente (${kpis.totalSuggestions})` },
-            { value: 'ordenes', label: `Órdenes / En Camino (${kpis.pendingOrdersCount})` },
-            { value: 'compras', label: 'Compras Directas' },
-          ]}
-        />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'sugerencia', label: `Sugerencia Inteligente (${kpis.totalSuggestions})` },
+              { value: 'ordenes', label: `Órdenes / En Camino (${kpis.pendingOrdersCount})` },
+              { value: 'compras', label: 'Compras Directas' },
+            ]}
+          />
+          <button
+            type="button"
+            onClick={() => setAiInvoiceOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-primary-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <span>📸 Leer Factura con IA</span>
+          </button>
+        </div>
       </div>
       <div className="flex-1 overflow-y-auto px-3 pb-8">
         {tab === 'sugerencia' && <SuggestionView />}
         {tab === 'ordenes' && <OrdersView />}
         {tab === 'compras' && <PurchasesView />}
       </div>
+      <InvoiceAiReceptionModal open={aiInvoiceOpen} onClose={() => setAiInvoiceOpen(false)} />
     </div>
   )
 }

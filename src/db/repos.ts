@@ -1326,3 +1326,25 @@ export async function applyFractionalAdjustment(
   return count
 }
 
+/** Asocia un código de proveedor (`purchaseCode`) a un producto existente tras corroboración humana. */
+export async function linkProductPurchaseCode(productId: string, purchaseCode: string): Promise<void> {
+  const clean = purchaseCode.trim()
+  if (!clean) return
+  await db.products.update(productId, { purchaseCode: clean, updatedAt: Date.now() })
+  notifyLocalChange()
+}
+
+/** Alta rápida de un producto nuevo desde la revisión de factura. */
+export async function quickCreateProduct(
+  input: Omit<Product, 'id' | 'updatedAt'>,
+): Promise<Product> {
+  const product: Product = {
+    ...input,
+    id: uid(),
+    updatedAt: Date.now(),
+  }
+  await db.products.add(product)
+  notifyLocalChange()
+  return product
+}
+
