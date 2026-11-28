@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import {
   Sparkles,
   X,
@@ -22,52 +22,136 @@ interface Step {
   label: string
   icon: typeof Sparkles
   badge: string
+  visual: ReactNode
 }
 
 const STEPS: Step[] = [
   {
     title: '1. Imprimir y Cerrar con [Enter]',
-    subtitle: 'Más rápido al terminar cada venta',
+    subtitle: 'Sin usar el mouse al terminar la venta',
     description:
-      'Cuando salga el comprobante de venta, solo presiona [Enter] para imprimir el ticket y cerrarlo al instante. Si solo quieres cerrarlo, presiona [Esc].',
+      'Cuando salga el comprobante de venta, presiona [Enter] para imprimir el ticket y cerrarlo al instante, o [Esc] para solo cerrarlo.',
     targetTab: 'vender',
     elementId: 'pos-search',
     label: 'Atajos en Ticket',
     icon: Printer,
     badge: 'Novedad 1 de 4',
+    visual: (
+      <div className="mt-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 p-3 space-y-2 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <kbd className="px-2.5 py-1 rounded-lg bg-primary text-white font-mono font-black shadow-sm animate-pulse">
+              Enter ↵
+            </kbd>
+            <span className="text-slate-400">→</span>
+            <span className="inline-flex items-center gap-1 font-bold text-emerald-700 dark:text-emerald-400">
+              <Printer className="h-3.5 w-3.5" /> Imprime y cierra
+            </span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 border-t border-slate-200/70 dark:border-slate-700/70 pt-2">
+          <kbd className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-mono font-bold">
+            Esc
+          </kbd>
+          <span className="text-slate-400">→</span>
+          <span className="font-semibold text-slate-600 dark:text-slate-300">
+            Solo cierra y regresa al buscador
+          </span>
+        </div>
+      </div>
+    ),
   },
   {
     title: '2. Escanea Sin Borrar Nada',
-    subtitle: 'Funciona desde cualquier pantalla',
+    subtitle: 'Funciona incluso desde otras pantallas',
     description:
-      'Si escribiste algo en el buscador (como "tinnher") o estás en Ajustes, puedes pistolear un producto directo: te lleva a Venta y lo agrega solo.',
+      'Aunque tengas texto escrito en el buscador o estés en Ajustes, pistolea cualquier código: se agrega directo al carrito.',
     targetTab: 'vender',
     elementId: 'pos-search',
     label: 'Escáner Libre',
     icon: ScanLine,
     badge: 'Novedad 2 de 4',
+    visual: (
+      <div className="mt-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 p-3 space-y-2 text-xs">
+        <div className="flex items-center gap-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 px-2.5 py-1.5">
+          <span className="text-slate-400">🔍</span>
+          <span className="font-mono text-slate-700 dark:text-slate-200">tinnher</span>
+          <span className="ml-auto inline-flex items-center gap-1 rounded-md bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-600 dark:text-rose-400 animate-pulse">
+            <ScanLine className="h-3 w-3" /> Pistolea código
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[11px] font-bold text-emerald-700 dark:text-emerald-400 px-1">
+          <span>⚙️ Desde Ajustes o Inventario</span>
+          <span>→</span>
+          <span>🛒 Salta a Venta y agrega</span>
+        </div>
+      </div>
+    ),
   },
   {
     title: '3. Clavos y Granel por Pesos ($)',
     subtitle: 'Calcula los gramos automáticamente',
     description:
-      'En productos por kilo (como clavos), escribe cuánto dinero pide el cliente (ej. $50) en la casilla "$" del carrito y verás cuántos gramos debes pesar.',
+      'En productos por kilo, escribe cuánto dinero pide el cliente en la casilla "$" y verás el peso exacto para la báscula.',
     targetTab: 'vender',
     elementId: 'pos-pay-btn',
     label: 'Venta por Pesos ($)',
     icon: Scale,
     badge: 'Novedad 3 de 4',
+    visual: (
+      <div className="mt-3 rounded-2xl border border-amber-200/90 dark:border-amber-800/60 bg-amber-50/60 dark:bg-amber-950/25 p-3 space-y-2 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white dark:bg-slate-900 px-2.5 py-1 font-bold text-amber-800 dark:text-amber-300">
+            <span>$</span>
+            <span className="font-mono text-sm">50</span>
+          </div>
+          <span className="text-amber-600 font-bold animate-pulse">→</span>
+          <div className="rounded-lg bg-emerald-600 text-white px-2.5 py-1 font-bold text-[11px] shadow-xs">
+            ⚖️ Entregar: 556 g (0.556 kg)
+          </div>
+        </div>
+        <p className="text-[10.5px] text-slate-500 dark:text-slate-400">
+          Con el mismo código puedes cambiar entre <strong>kg</strong>, <strong>pesos ($)</strong> o <strong>pieza</strong>.
+        </p>
+      </div>
+    ),
   },
   {
     title: '4. Leer Factura con Foto (IA)',
     subtitle: 'Revisa rápido lo que trae el repartidor',
     description:
-      'Toma foto a la nota del proveedor, confirma los productos, ve pistoleando lo que llega y el sistema te avisa qué faltó o qué llegó de más.',
+      'Toma foto a la nota del proveedor, corrobora los productos, ve pistoleando lo que llega y detecta faltantes o sobrantes.',
     targetTab: 'resurtir',
     elementId: 'restock-ai-invoice-btn',
     label: 'Facturas con IA',
     icon: Camera,
     badge: 'Novedad 4 de 4',
+    visual: (
+      <div className="mt-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-800/70 p-3 space-y-2 text-[11px]">
+        <div className="grid grid-cols-3 gap-1.5 text-center font-bold">
+          <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1.5">
+            📸<br />Foto Nota
+          </div>
+          <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1.5">
+            ✓<br />Corroborar
+          </div>
+          <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-1.5">
+            🔫<br />Pistolear
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-1 pt-1 font-bold">
+          <span className="rounded px-1.5 py-0.5 bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            ✅ 6/6 Completo
+          </span>
+          <span className="rounded px-1.5 py-0.5 bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+            ❌ Falta 1
+          </span>
+          <span className="rounded px-1.5 py-0.5 bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
+            ⚠️ +1 Extra
+          </span>
+        </div>
+      </div>
+    ),
   },
 ]
 
@@ -249,6 +333,9 @@ export function FeatureShowcaseOverlay({
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
             {step.description}
           </p>
+
+          {/* Mini demostración visual */}
+          {step.visual}
 
           <div className="mt-4 flex items-center gap-1.5">
             {STEPS.map((_, idx) => (
