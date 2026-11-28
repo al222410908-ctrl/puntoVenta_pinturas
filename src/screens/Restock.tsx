@@ -220,6 +220,7 @@ export default function Restock() {
             ]}
           />
           <button
+            id="restock-ai-invoice-btn"
             type="button"
             onClick={() => setAiInvoiceOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-primary to-primary-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:brightness-105 active:scale-95 transition cursor-pointer"

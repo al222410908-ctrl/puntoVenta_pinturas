@@ -19,6 +19,51 @@ export interface ReleaseNotes {
 
 export const HISTORIAL_VERSIONES: ReleaseNotes[] = [
   {
+    version: 'v2.8.0',
+    fecha: 'Noviembre 2026',
+    titulo: '¡Facturas con Foto e IA, Escáner Sin Barreras & Clavos por Pesos!',
+    subtitulo:
+      'Recibe mercancía tomando una foto a la factura del repartidor, escanea productos desde cualquier pantalla sin borrar tu búsqueda y vende productos por kilo calculando el gramaje por pesos.',
+    novedades: [
+      {
+        categoria: 'Novedad',
+        titulo: 'Lector de Facturas con Foto (IA) en Resurtir',
+        descripcion:
+          'Toma foto a la nota del repartidor, corrobora los productos de forma segura, pistolea lo que llega y detecta al instante qué faltó o qué llegó de más.',
+        badge: 'Resurtir con IA',
+        color: 'emerald',
+        iconoTipo: 'sparkles',
+      },
+      {
+        categoria: 'Mejora',
+        titulo: 'Escáner Inteligente desde Cualquier Pantalla',
+        descripcion:
+          'Ahora puedes pistolear un producto aunque estés en Ajustes o tengas texto escrito en el buscador (ej. "tinnher"); te lleva directo a Venta y lo agrega solo.',
+        badge: 'Mostrador Ágil',
+        color: 'blue',
+        iconoTipo: 'layers',
+      },
+      {
+        categoria: 'Operación',
+        titulo: 'Imprimir y Cerrar Ticket con [Enter] / [Esc]',
+        descripcion:
+          'En el comprobante de venta, presiona [Enter] para imprimir el ticket y cerrar al instante, o [Esc] para cerrar y seguir vendiendo.',
+        badge: 'Atajos de Caja',
+        color: 'purple',
+        iconoTipo: 'printer',
+      },
+      {
+        categoria: 'Novedad',
+        titulo: 'Venta por Pesos ($) con Gramaje Automático',
+        descripcion:
+          'En productos por kilo (como clavos), escribe cuánto dinero pide el cliente (ej. $50) y el sistema calcula exactamente cuántos gramos debes pesar.',
+        badge: 'Granel y Clavos',
+        color: 'amber',
+        iconoTipo: 'layout',
+      },
+    ],
+  },
+  {
     version: 'v2.7.0',
     fecha: 'Noviembre 2026',
     titulo: '¡Personalización de Tickets, Control de IVA & Cobro Exprés!',

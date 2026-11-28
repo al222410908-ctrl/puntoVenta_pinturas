@@ -6,10 +6,10 @@ import {
   ArrowLeft,
   CheckCircle2,
   MousePointer2,
-  FileText,
-  Percent,
   Printer,
-  Zap,
+  ScanLine,
+  Scale,
+  Camera,
 } from 'lucide-react'
 import { sound } from '../lib/sound'
 
@@ -17,7 +17,7 @@ interface Step {
   title: string
   subtitle: string
   description: string
-  targetTab: 'vender' | 'ajustes'
+  targetTab: 'vender' | 'resurtir' | 'ajustes'
   elementId: string
   label: string
   icon: typeof Sparkles
@@ -26,47 +26,47 @@ interface Step {
 
 const STEPS: Step[] = [
   {
-    title: '1. Mensajes y Garantías en Tickets',
-    subtitle: 'Personaliza los textos del comprobante',
+    title: '1. Imprimir y Cerrar con [Enter]',
+    subtitle: 'Más rápido al terminar cada venta',
     description:
-      'Ahora puedes redactar libremente el mensaje de cortesía al pie del ticket y tus políticas de devolución, garantía o aclaraciones.',
-    targetTab: 'ajustes',
-    elementId: 'settings-ticket-messages',
-    label: 'Políticas y Mensajes',
-    icon: FileText,
+      'Cuando salga el comprobante de venta, solo presiona [Enter] para imprimir el ticket y cerrarlo al instante. Si solo quieres cerrarlo, presiona [Esc].',
+    targetTab: 'vender',
+    elementId: 'pos-search',
+    label: 'Atajos en Ticket',
+    icon: Printer,
     badge: 'Novedad 1 de 4',
   },
   {
-    title: '2. Control de Desglose de IVA',
-    subtitle: 'Tickets claros sin confusiones',
+    title: '2. Escanea Sin Borrar Nada',
+    subtitle: 'Funciona desde cualquier pantalla',
     description:
-      'Si no requieres desglosar IVA a tus clientes, desactiva este switch para que el ticket impreso solo muestre el total neto final.',
-    targetTab: 'ajustes',
-    elementId: 'settings-iva-toggle',
-    label: 'Desglose de IVA',
-    icon: Percent,
+      'Si escribiste algo en el buscador (como "tinnher") o estás en Ajustes, puedes pistolear un producto directo: te lleva a Venta y lo agrega solo.',
+    targetTab: 'vender',
+    elementId: 'pos-search',
+    label: 'Escáner Libre',
+    icon: ScanLine,
     badge: 'Novedad 2 de 4',
   },
   {
-    title: '3. Impresora Térmica 80mm & Prueba',
-    subtitle: 'Tickets nítidos sin desperdiciar papel',
+    title: '3. Clavos y Granel por Pesos ($)',
+    subtitle: 'Calcula los gramos automáticamente',
     description:
-      'Tira un ticket de prueba con 1 clic para verificar la calidad en tu Truper PDV-80I o de 80mm y activa la impresión automática al cobrar.',
-    targetTab: 'ajustes',
-    elementId: 'settings-thermal-printer',
-    label: 'Impresora Térmica 80mm',
-    icon: Printer,
+      'En productos por kilo (como clavos), escribe cuánto dinero pide el cliente (ej. $50) en la casilla "$" del carrito y verás cuántos gramos debes pesar.',
+    targetTab: 'vender',
+    elementId: 'pos-pay-btn',
+    label: 'Venta por Pesos ($)',
+    icon: Scale,
     badge: 'Novedad 3 de 4',
   },
   {
-    title: '4. Cobro Exprés con [Enter] & Escaneo',
-    subtitle: 'Cobro instantáneo y consulta digital',
+    title: '4. Leer Factura con Foto (IA)',
+    subtitle: 'Revisa rápido lo que trae el repartidor',
     description:
-      'En la terminal de cobro rápido presiona [Enter] para completar e imprimir tu venta. Además, escanea el código de barras o QR de cualquier ticket para ver su nota digital.',
-    targetTab: 'vender',
-    elementId: 'pos-search',
-    label: 'Cobro Exprés & Búsqueda',
-    icon: Zap,
+      'Toma foto a la nota del proveedor, confirma los productos, ve pistoleando lo que llega y el sistema te avisa qué faltó o qué llegó de más.',
+    targetTab: 'resurtir',
+    elementId: 'restock-ai-invoice-btn',
+    label: 'Facturas con IA',
+    icon: Camera,
     badge: 'Novedad 4 de 4',
   },
 ]
@@ -89,20 +89,15 @@ export function FeatureShowcaseOverlay({
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  // Actualizar la posición del radar hacia el elemento objetivo en pantalla
   const updateTargetPosition = useCallback((elementId: string) => {
     const el = document.getElementById(elementId)
     if (el) {
       const rect = el.getBoundingClientRect()
-      // Calcular punto focal (centro o ligeramente hacia la izquierda del elemento)
       const targetX = Math.round(rect.left + Math.min(rect.width / 2, 100))
       const targetY = Math.round(Math.max(70, Math.min(window.innerHeight - 80, rect.top + 24)))
       setPointerPos({ x: targetX, y: targetY })
-
-      // Si el elemento está en la mitad inferior, colocar la tarjeta explicativa arriba
       setCardPos(rect.top > window.innerHeight / 2 ? 'top' : 'bottom')
     } else {
-      // Coordenada por defecto centrada si aún no monta
       setPointerPos({
         x: Math.round(window.innerWidth / 2),
         y: Math.round(window.innerHeight / 3),
@@ -111,7 +106,6 @@ export function FeatureShowcaseOverlay({
     }
   }, [])
 
-  // Al abrir o cambiar de paso, navegar activamente y hacer scroll suave al elemento
   useEffect(() => {
     if (!open) {
       setCurrentStep(0)
@@ -121,11 +115,9 @@ export function FeatureShowcaseOverlay({
     const step = STEPS[currentStep]
     if (!step) return
 
-    // 1. Navegar a la pestaña correspondiente
     window.dispatchEvent(new CustomEvent('pos:navigate_tab', { detail: step.targetTab }))
     sound.beep(850, 0.04)
 
-    // 2. Esperar brevemente a que el DOM monte o cambie de vista, luego hacer scroll suave
     const timer1 = setTimeout(() => {
       const el = document.getElementById(step.elementId)
       if (el) {
@@ -134,14 +126,8 @@ export function FeatureShowcaseOverlay({
       updateTargetPosition(step.elementId)
     }, 180)
 
-    // 3. Ajuste fino de coordenadas post-scroll
-    const timer2 = setTimeout(() => {
-      updateTargetPosition(step.elementId)
-    }, 450)
-
-    const timer3 = setTimeout(() => {
-      updateTargetPosition(step.elementId)
-    }, 750)
+    const timer2 = setTimeout(() => updateTargetPosition(step.elementId), 450)
+    const timer3 = setTimeout(() => updateTargetPosition(step.elementId), 750)
 
     return () => {
       clearTimeout(timer1)
@@ -150,7 +136,6 @@ export function FeatureShowcaseOverlay({
     }
   }, [open, currentStep, updateTargetPosition])
 
-  // Seguir al elemento si el usuario hace scroll manual durante el tour
   useEffect(() => {
     if (!open) return
     const step = STEPS[currentStep]
@@ -178,7 +163,6 @@ export function FeatureShowcaseOverlay({
   const handleNext = () => {
     if (isLast) {
       sound.beep(1200, 0.08)
-      // Regresar a la pantalla de venta al terminar
       window.dispatchEvent(new CustomEvent('pos:navigate_tab', { detail: 'vender' }))
       onClose()
     } else {
@@ -201,13 +185,12 @@ export function FeatureShowcaseOverlay({
 
   return (
     <div className="fixed inset-0 z-[100000] overflow-hidden pointer-events-auto select-none animate-fadeIn">
-      {/* Fondo translúcido con desenfoque suave para no tapar la interfaz real */}
       <div
         className="absolute inset-0 bg-slate-950/45 backdrop-blur-[1.5px] transition-all duration-500"
         onClick={handleClose}
       />
 
-      {/* Cursor virtual animado que se mueve directamente a la sección física en pantalla */}
+      {/* Cursor animado */}
       <div
         className="fixed top-0 left-0 z-30 transition-all duration-500 ease-out pointer-events-none"
         style={{
@@ -215,16 +198,13 @@ export function FeatureShowcaseOverlay({
         }}
       >
         <div className="relative -translate-x-1/2 -translate-y-1/2 flex items-center justify-center">
-          {/* Ondas expansivas de radar */}
           <span className="absolute -inset-4 rounded-full bg-emerald-400/50 animate-ping" />
           <span className="absolute -inset-8 rounded-full bg-amber-400/30 animate-pulseGlow" />
 
-          {/* Cursor estilizado */}
           <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-primary to-primary-600 text-amber-300 shadow-2xl border-2 border-white ring-4 ring-primary/25 animate-float">
             <MousePointer2 className="h-6 w-6 fill-amber-300 text-slate-950 stroke-[1.8] -rotate-12 translate-x-0.5 translate-y-0.5" />
           </div>
 
-          {/* Badge con el nombre de la sección real */}
           <div className="absolute left-14 top-1 rounded-full bg-slate-900/95 text-white px-3.5 py-1 text-xs font-black border border-white/20 shadow-2xl whitespace-nowrap backdrop-blur-md animate-fadeIn flex items-center gap-1.5">
             <Sparkles className="h-3 w-3 text-amber-300" />
             <span>{step.label}</span>
@@ -232,7 +212,7 @@ export function FeatureShowcaseOverlay({
         </div>
       </div>
 
-      {/* Tarjeta Flotante Explicativa (se ajusta dinámicamente arriba o abajo para no tapar el objetivo) */}
+      {/* Tarjeta explicativa */}
       <div
         className={`fixed z-40 w-full max-w-sm sm:max-w-md transition-all duration-500 ease-out px-4 left-1/2 -translate-x-1/2 ${
           isMobile
@@ -243,7 +223,6 @@ export function FeatureShowcaseOverlay({
         }`}
       >
         <div className="card bg-white/95 dark:bg-slate-900/95 backdrop-blur-2xl rounded-3xl p-5 sm:p-6 shadow-[0_25px_60px_rgba(0,0,0,0.5)] border border-slate-200/90 dark:border-slate-800 text-slate-900 dark:text-slate-100">
-          {/* Header de la tarjeta */}
           <div className="flex items-center justify-between gap-2 mb-2.5">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary dark:bg-emerald-950/60 dark:text-emerald-400 text-xs font-black uppercase tracking-wider">
               <Icon className="h-3.5 w-3.5 text-accent" />
@@ -271,7 +250,6 @@ export function FeatureShowcaseOverlay({
             {step.description}
           </p>
 
-          {/* Barra de progreso interactiva */}
           <div className="mt-4 flex items-center gap-1.5">
             {STEPS.map((_, idx) => (
               <div
@@ -287,7 +265,6 @@ export function FeatureShowcaseOverlay({
             ))}
           </div>
 
-          {/* Botones de navegación */}
           <div className="mt-5 flex items-center justify-between gap-2">
             <button
               type="button"
