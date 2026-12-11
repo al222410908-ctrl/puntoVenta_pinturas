@@ -214,6 +214,8 @@ export default function App() {
       if (tab === 'vender') {
         window.dispatchEvent(new CustomEvent('pos:add_to_cart', { detail: product }))
         toast.success(`${product.name} agregado al carrito`)
+      } else if (tab === 'resurtir') {
+        window.dispatchEvent(new CustomEvent('pos:restock_scan', { detail: product }))
       } else {
         try {
           sessionStorage.setItem('pos_pending_scan_product', JSON.stringify(product))

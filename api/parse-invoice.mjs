@@ -84,18 +84,44 @@ export default async function handler(req, res) {
       return jsonResponse(res, { error: 'No autorizado (PIN inválido o expirado)' }, 401)
     }
 
-    if (!GEMINI_API_KEY) {
+    const body = await readBody(req, 10_000_000)
+    const apiKey =
+      GEMINI_API_KEY || (typeof body?.apiKey === 'string' ? body.apiKey.trim() : '')
+
+    if (!apiKey) {
       return jsonResponse(
         res,
         {
           error:
-            'Falta configurar GEMINI_API_KEY en las variables de entorno de Vercel para usar el lector de facturas con IA.',
+            'Falta configurar la Gemini API Key (en Ajustes de la app o en las variables de entorno de Vercel).',
         },
         503,
       )
     }
 
-    const body = await readBody(req, 10_000_000)
+    if (body?.test === true) {
+      const testUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
+      const testResp = await fetch(testUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: 'Responde únicamente OK' }] }],
+        }),
+      })
+      if (!testResp.ok) {
+        const errText = await testResp.text().catch(() => '')
+        return jsonResponse(
+          res,
+          { error: `API Key inválida o sin cuota (${testResp.status}): ${errText.slice(0, 160)}` },
+          502,
+        )
+      }
+      return jsonResponse(res, {
+        ok: true,
+        source: GEMINI_API_KEY ? 'vercel_env' : 'client_key',
+      })
+    }
+
     const imageBase64 = typeof body?.imageBase64 === 'string' ? body.imageBase64 : ''
     const mimeType = typeof body?.mimeType === 'string' ? body.mimeType : 'image/jpeg'
 
@@ -115,7 +141,7 @@ export default async function handler(req, res) {
       '6. OMITE por completo renglones de flete, envío, maniobra, descuentos globales, subtotal, IVA o total final.',
     ].join('\n')
 
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
 
     const geminiResp = await fetch(geminiUrl, {
       method: 'POST',

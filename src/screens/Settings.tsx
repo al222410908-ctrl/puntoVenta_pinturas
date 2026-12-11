@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ImagePlus, Save, Store, Trash2, ScanLine, Package, Pencil, CloudUpload, CheckCircle2, CreditCard, Printer, Sparkles } from 'lucide-react'
+import { ImagePlus, Save, Store, Trash2, ScanLine, Package, Pencil, CloudUpload, CheckCircle2, CreditCard, Printer, Sparkles, KeyRound, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import type { BusinessInfo, Container, Sale } from '../types'
 import { SaleNoteModal } from '../components/SaleNoteModal'
@@ -8,6 +8,7 @@ import { db } from '../db/db'
 import { deleteContainer, saveContainer } from '../db/repos'
 import { loadBusinessInfo, saveBusinessInfo } from '../lib/ticket'
 import { notifyLocalChange } from '../lib/sync'
+import { loadGeminiApiKey, saveGeminiApiKey, testGeminiConnection } from '../lib/invoiceAi'
 import { loadScannerSettings, saveScannerSettings, type ScannerSettings } from '../lib/scanner'
 import { uploadImage, migratePhotosToCloudinary, type MigrationProgress } from '../lib/image'
 import { Button, Field, Input, Segmented, TextArea } from '../components/ui'
@@ -453,6 +454,7 @@ export default function Settings() {
         )}
       </div>
 
+      <AiInvoiceKeyCard />
       <ContainersCard />
       <MigratePhotosCard />
 
@@ -665,6 +667,109 @@ function ContainersCard() {
           </Button>
         </div>
       </div>
+    </div>
+  )
+}
+
+function AiInvoiceKeyCard() {
+  const [apiKey, setApiKey] = useState(() => loadGeminiApiKey())
+  const [showKey, setShowKey] = useState(false)
+  const [testing, setTesting] = useState(false)
+  const [statusMsg, setStatusMsg] = useState<string | null>(null)
+
+  const handleSaveKey = () => {
+    saveGeminiApiKey(apiKey)
+    toast.success(
+      apiKey.trim()
+        ? 'Gemini API Key guardada en este equipo'
+        : 'API Key local eliminada (usará la de Vercel si existe)',
+    )
+  }
+
+  const handleTest = async () => {
+    setTesting(true)
+    setStatusMsg(null)
+    try {
+      const res = await testGeminiConnection(apiKey)
+      const label =
+        res.source === 'vercel_env'
+          ? 'Conectado con variable GEMINI_API_KEY de Vercel'
+          : 'Conectado correctamente con tu Gemini API Key'
+      setStatusMsg(label)
+      toast.success(label)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'No se pudo conectar con Gemini'
+      setStatusMsg(`Error: ${msg}`)
+      toast.error(msg)
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-800 dark:shadow-black/20">
+      <div className="flex items-center gap-2">
+        <KeyRound className="h-5 w-5 text-primary" />
+        <h2 className="font-display text-base font-semibold text-slate-800 dark:text-slate-100">
+          Inteligencia Artificial · Lector de Facturas (Gemini)
+        </h2>
+      </div>
+      <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+        Conecta tu clave de <strong>Google Gemini</strong> para analizar fotos de facturas en{' '}
+        <strong>Resurtir</strong>. Si ya configuraste <code>GEMINI_API_KEY</code> en Vercel, puedes
+        probar la conexión directo aquí o pegar una clave de respaldo.{' '}
+        <a
+          href="https://aistudio.google.com/apikey"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-primary font-semibold underline dark:text-emerald-400"
+        >
+          Obtener API Key gratis en Google AI Studio
+        </a>
+      </p>
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <div className="relative flex-1">
+          <Input
+            type={showKey ? 'text' : 'password'}
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder="Pega tu Gemini API Key (AIzaSy...)"
+            className="pr-9 font-mono text-xs"
+          />
+          <button
+            type="button"
+            onClick={() => setShowKey((v) => !v)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+            title={showKey ? 'Ocultar clave' : 'Mostrar clave'}
+          >
+            {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
+        <Button type="button" onClick={handleSaveKey} className="shrink-0">
+          Guardar Key
+        </Button>
+        <Button
+          type="button"
+          className="btn-secondary shrink-0"
+          disabled={testing}
+          onClick={() => void handleTest()}
+        >
+          {testing ? 'Probando…' : 'Probar Conexión'}
+        </Button>
+      </div>
+
+      {statusMsg && (
+        <p
+          className={`text-xs font-semibold ${
+            statusMsg.startsWith('Error:')
+              ? 'text-red-600 dark:text-red-400'
+              : 'text-emerald-700 dark:text-emerald-400'
+          }`}
+        >
+          {statusMsg}
+        </p>
+      )}
     </div>
   )
 }

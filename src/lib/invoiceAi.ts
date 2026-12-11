@@ -195,31 +195,193 @@ export function compressInvoiceImage(file: File): Promise<{ base64: string; mime
   })
 }
 
+const GEMINI_KEY_STORAGE = 'pos_gemini_api_key'
+
+export function loadGeminiApiKey(): string {
+  try {
+    return localStorage.getItem(GEMINI_KEY_STORAGE) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveGeminiApiKey(key: string): void {
+  try {
+    const clean = key.trim()
+    if (clean) localStorage.setItem(GEMINI_KEY_STORAGE, clean)
+    else localStorage.removeItem(GEMINI_KEY_STORAGE)
+  } catch {
+    // noop
+  }
+}
+
+async function parseInvoiceDirectGemini(
+  apiKey: string,
+  imageBase64: string,
+  mimeType: string,
+): Promise<ParsedInvoiceResult> {
+  const prompt = [
+    'Eres un asistente experto en facturación de tiendas de pinturas y ferreterías en México.',
+    'Analiza la imagen de esta factura, remisión o nota de proveedor y extrae ÚNICAMENTE los renglones de mercancía física.',
+    'Reglas estrictas:',
+    '1. En "code", coloca el código/clave de producto o SKU del proveedor exactamente como aparece ("" si no tiene).',
+    '2. En "description", coloca el nombre/descripción del producto.',
+    '3. En "qty", coloca la cantidad numérica facturada.',
+    '4. En "unit", normaliza a: pieza, litro, medio, cuarto, galon, cubeta, kg, metro, bolsa, caja.',
+    '5. En "unitCost", coloca el precio unitario numérico (0 si no es legible).',
+    '6. OMITE fletes, envíos, subtotales, IVA o totales.',
+  ].join('\n')
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: prompt },
+            { inline_data: { mime_type: mimeType, data: imageBase64 } },
+          ],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'OBJECT',
+          properties: {
+            supplierName: { type: 'STRING' },
+            invoiceFolio: { type: 'STRING' },
+            items: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  code: { type: 'STRING' },
+                  description: { type: 'STRING' },
+                  qty: { type: 'NUMBER' },
+                  unit: { type: 'STRING' },
+                  unitCost: { type: 'NUMBER' },
+                },
+                required: ['code', 'description', 'qty', 'unit', 'unitCost'],
+              },
+            },
+          },
+          required: ['supplierName', 'invoiceFolio', 'items'],
+        },
+      },
+    }),
+  })
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '')
+    throw new Error(`Error de Gemini (${resp.status}): ${errText.slice(0, 180)}`)
+  }
+  const json = (await resp.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[]
+  }
+  const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}'
+  const parsed = JSON.parse(rawText) as Partial<ParsedInvoiceResult>
+  return {
+    supplierName: String(parsed.supplierName || '').trim(),
+    invoiceFolio: String(parsed.invoiceFolio || '').trim(),
+    items: Array.isArray(parsed.items) ? parsed.items : [],
+  }
+}
+
+export async function testGeminiConnection(overrideKey?: string): Promise<{ ok: boolean; source: string }> {
+  const clientKey = (overrideKey ?? loadGeminiApiKey()).trim()
+  const token = getSyncToken()
+
+  try {
+    const resp = await fetch(`${API_BASE}/parse-invoice`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ test: true, apiKey: clientKey || undefined }),
+    })
+
+    if (resp.ok) {
+      const data = (await resp.json().catch(() => ({}))) as { source?: string }
+      return { ok: true, source: data.source || 'vercel_env' }
+    }
+
+    // Si en desarrollo local /api/parse-invoice devuelve 404 y tenemos clientKey, probar directo
+    if ((resp.status === 404 || resp.status === 405) && clientKey) {
+      const directResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(clientKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] }),
+        },
+      )
+      if (!directResp.ok) {
+        throw new Error(`API Key inválida o sin cuota (${directResp.status})`)
+      }
+      return { ok: true, source: 'client_local' }
+    }
+
+    const errData = (await resp.json().catch(() => ({}))) as { error?: string }
+    throw new Error(errData.error || `Error del servidor (HTTP ${resp.status})`)
+  } catch (e) {
+    if (clientKey && e instanceof TypeError) {
+      const directResp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(clientKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'OK' }] }] }),
+        },
+      )
+      if (!directResp.ok) throw new Error(`API Key inválida (${directResp.status})`)
+      return { ok: true, source: 'client_local' }
+    }
+    throw e
+  }
+}
+
 export async function parseInvoiceWithAi(
   imageBase64: string,
   mimeType: string,
 ): Promise<ParsedInvoiceResult> {
   const token = getSyncToken()
-  const resp = await fetch(`${API_BASE}/parse-invoice`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ imageBase64, mimeType }),
-  })
+  const clientKey = loadGeminiApiKey().trim()
 
-  const data = (await resp.json().catch(() => ({}))) as Partial<ParsedInvoiceResult> & {
-    error?: string
-  }
+  try {
+    const resp = await fetch(`${API_BASE}/parse-invoice`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({ imageBase64, mimeType, apiKey: clientKey || undefined }),
+    })
 
-  if (!resp.ok) {
-    throw new Error(data.error || `Error del servidor (HTTP ${resp.status})`)
-  }
+    if ((resp.status === 404 || resp.status === 405 || resp.status === 503) && clientKey) {
+      return await parseInvoiceDirectGemini(clientKey, imageBase64, mimeType)
+    }
 
-  return {
-    supplierName: data.supplierName ?? '',
-    invoiceFolio: data.invoiceFolio ?? '',
-    items: Array.isArray(data.items) ? data.items : [],
+    const data = (await resp.json().catch(() => ({}))) as Partial<ParsedInvoiceResult> & {
+      error?: string
+    }
+
+    if (!resp.ok) {
+      throw new Error(data.error || `Error del servidor (HTTP ${resp.status})`)
+    }
+
+    return {
+      supplierName: data.supplierName ?? '',
+      invoiceFolio: data.invoiceFolio ?? '',
+      items: Array.isArray(data.items) ? data.items : [],
+    }
+  } catch (e) {
+    if (clientKey && e instanceof TypeError) {
+      return await parseInvoiceDirectGemini(clientKey, imageBase64, mimeType)
+    }
+    throw e
   }
 }

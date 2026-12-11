@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { toast } from 'sonner'
 import {
@@ -113,6 +113,19 @@ function lineParts(p: Product | undefined, l: DraftLine, containers: Container[]
 export default function Restock() {
   const [tab, setTab] = useState<Tab>('sugerencia')
   const [aiInvoiceOpen, setAiInvoiceOpen] = useState(false)
+  const [scannedRestockProduct, setScannedRestockProduct] = useState<Product | null>(null)
+
+  useEffect(() => {
+    const onRestockScan = (e: Event) => {
+      const custom = e as CustomEvent<Product>
+      if (custom.detail) {
+        setScannedRestockProduct(custom.detail)
+        setTab('compras')
+      }
+    }
+    window.addEventListener('pos:restock_scan', onRestockScan)
+    return () => window.removeEventListener('pos:restock_scan', onRestockScan)
+  }, [])
 
   // Datos reactivos para el Dashboard de KPIs
   const suggestions = useLiveQuery(() => restockSuggestions(), []) ?? []
@@ -233,7 +246,12 @@ export default function Restock() {
       <div className="flex-1 overflow-y-auto px-3 pb-8">
         {tab === 'sugerencia' && <SuggestionView />}
         {tab === 'ordenes' && <OrdersView />}
-        {tab === 'compras' && <PurchasesView />}
+        {tab === 'compras' && (
+          <PurchasesView
+            initialScannedProduct={scannedRestockProduct}
+            onConsumedScannedProduct={() => setScannedRestockProduct(null)}
+          />
+        )}
       </div>
       <InvoiceAiReceptionModal open={aiInvoiceOpen} onClose={() => setAiInvoiceOpen(false)} />
     </div>
@@ -1289,9 +1307,24 @@ function ScanReceptionModal({
    3. COMPRAS DIRECTAS (ENTRADAS DE FACTURAS)
    ========================================================================= */
 
-function PurchasesView() {
+function PurchasesView({
+  initialScannedProduct,
+  onConsumedScannedProduct,
+}: {
+  initialScannedProduct?: Product | null
+  onConsumedScannedProduct?: () => void
+}) {
   const purchases = useLiveQuery(() => db.purchases.orderBy('date').reverse().toArray(), []) ?? []
   const [open, setOpen] = useState(false)
+  const [queuedProduct, setQueuedProduct] = useState<Product | null>(null)
+
+  useEffect(() => {
+    if (initialScannedProduct) {
+      setQueuedProduct(initialScannedProduct)
+      setOpen(true)
+      onConsumedScannedProduct?.()
+    }
+  }, [initialScannedProduct, onConsumedScannedProduct])
 
   return (
     <div className="space-y-4 pt-3">
@@ -1334,7 +1367,16 @@ function PurchasesView() {
         </div>
       )}
 
-      {open && <PurchaseForm onClose={() => setOpen(false)} />}
+      {open && (
+        <PurchaseForm
+          initialProduct={queuedProduct}
+          onConsumedInitial={() => setQueuedProduct(null)}
+          onClose={() => {
+            setQueuedProduct(null)
+            setOpen(false)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -1465,13 +1507,70 @@ function OrderForm({ onClose }: { onClose: () => void }) {
   )
 }
 
-function PurchaseForm({ onClose }: { onClose: () => void }) {
+function PurchaseForm({
+  onClose,
+  initialProduct,
+  onConsumedInitial,
+}: {
+  onClose: () => void
+  initialProduct?: Product | null
+  onConsumedInitial?: () => void
+}) {
   const products = useLiveQuery(() => db.products.toArray(), []) ?? []
   const suppliers = useLiveQuery(() => db.suppliers.toArray(), []) ?? []
   const containers = useContainers()
   const [supplierId, setSupplierId] = useState('')
   const [lines, setLines] = useState<DraftLine[]>([])
+  const [scanCode, setScanCode] = useState('')
   const [busy, setBusy] = useState(false)
+
+  const addOrIncrementProduct = (prod: Product) => {
+    playBeep(true)
+    setLines((prev) => {
+      const idx = prev.findIndex((x) => x.productId === prod.id)
+      if (idx >= 0) {
+        return prev.map((x, i) =>
+          i === idx ? { ...x, qty: String(round2((Number(x.qty) || 0) + 1)) } : x,
+        )
+      }
+      return [
+        ...prev,
+        {
+          key: uid(),
+          productId: prod.id,
+          qty: '1',
+          cost: String(prod.cost || 0),
+          selUnit: 'base',
+        },
+      ]
+    })
+    toast.success(`+1 ${prod.name} agregado a entrada de stock`, { duration: 1500 })
+  }
+
+  useEffect(() => {
+    if (initialProduct) {
+      addOrIncrementProduct(initialProduct)
+      onConsumedInitial?.()
+    }
+  }, [initialProduct, onConsumedInitial])
+
+  const handleScanInModal = (val: string) => {
+    const q = val.trim().toLowerCase().replace(/\s|-/g, '')
+    if (!q) return
+    const prod = products.find(
+      (p) =>
+        (p.barcode ?? '').replace(/\s|-/g, '').toLowerCase() === q ||
+        (p.purchaseCode ?? '').replace(/\s|-/g, '').toLowerCase() === q ||
+        p.name.replace(/\s|-/g, '').toLowerCase().includes(q),
+    )
+    if (prod) {
+      addOrIncrementProduct(prod)
+      setScanCode('')
+    } else {
+      playBeep(false)
+      toast.error(`No se encontró ningún producto con "${val}"`)
+    }
+  }
 
   const addLine = () =>
     setLines((l) => [...l, { key: uid(), productId: '', qty: '1', cost: '', selUnit: 'base' }])
@@ -1521,6 +1620,21 @@ function PurchaseForm({ onClose }: { onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title="Registrar Compra Directa" wide>
       <div className="space-y-3">
+        <div className="relative">
+          <ScanLine className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input
+            value={scanCode}
+            onChange={(e) => setScanCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                handleScanInModal(scanCode)
+              }
+            }}
+            placeholder="Pistolea código o dicta clave para marcar lo que llega…"
+            className="pl-9 font-mono text-xs"
+          />
+        </div>
         <Field label="Proveedor">
           <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
             <option value="">Sin proveedor</option>
