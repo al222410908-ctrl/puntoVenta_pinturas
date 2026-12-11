@@ -384,31 +384,46 @@ export function InvoiceAiReceptionModal({
         {/* FASE 2: MESA DE REVISIÓN Y CORROBORACIÓN */}
         {phase === 'review' && (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 p-3 border border-slate-200 dark:border-slate-700 text-xs">
+            <div
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-xl p-3 border text-xs ${
+                pendingReviewCount > 0
+                  ? 'bg-amber-50/80 border-amber-300 dark:bg-amber-950/30 dark:border-amber-800'
+                  : 'bg-emerald-50/80 border-emerald-300 dark:bg-emerald-950/30 dark:border-emerald-800'
+              }`}
+            >
               <div>
-                <span className="font-bold text-slate-800 dark:text-slate-100">
-                  Paso 1: Corrobora los productos antes de contar
+                <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                  {pendingReviewCount > 0
+                    ? `Paso 1: Confirma primero estos ${pendingReviewCount} producto${pendingReviewCount === 1 ? '' : 's'} de arriba para pasar a pistolear`
+                    : '✅ ¡Todo confirmado! Ya puedes pasar directo a pistolear'}
                 </span>
-                <p className="text-slate-500 dark:text-slate-400">
+                <p className="text-slate-600 dark:text-slate-300 mt-0.5">
                   {supplierName || 'Proveedor detectado'}
                   {invoiceFolio ? ` · Folio ${invoiceFolio}` : ''} · {activeRows.length} productos
+                  {pendingReviewCount > 0 && ' · Los verdes de abajo ya coincidieron solos'}
                 </p>
               </div>
               <span
-                className={`px-2.5 py-1 rounded-full font-bold ${
+                className={`px-2.5 py-1 rounded-full font-bold shrink-0 ${
                   pendingReviewCount === 0
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-500 text-white'
                 }`}
               >
                 {pendingReviewCount === 0
-                  ? '✅ Todo corroborado'
-                  : `⚠️ ${pendingReviewCount} por corroborar`}
+                  ? '✅ Listo para pistolear'
+                  : `⚠️ ${pendingReviewCount} por confirmar`}
               </span>
             </div>
 
             <div className="max-h-[380px] overflow-y-auto space-y-2 pr-1">
-              {rows.map((r) => {
+              {[...rows]
+                .sort((a, b) => {
+                  const pa = a.ignored ? 2 : !a.confirmed || !a.matchedProductId ? 0 : 1
+                  const pb = b.ignored ? 2 : !b.confirmed || !b.matchedProductId ? 0 : 1
+                  return pa - pb
+                })
+                .map((r) => {
                 const matchedProd = r.matchedProductId
                   ? productMap.get(r.matchedProductId)
                   : undefined
