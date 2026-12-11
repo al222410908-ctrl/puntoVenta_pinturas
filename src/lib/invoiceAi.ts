@@ -232,7 +232,7 @@ async function parseInvoiceDirectGemini(
     '6. OMITE fletes, envíos, subtotales, IVA o totales.',
   ].join('\n')
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`
   const resp = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -312,7 +312,7 @@ export async function testGeminiConnection(overrideKey?: string): Promise<{ ok: 
     // Si en desarrollo local /api/parse-invoice devuelve 404 y tenemos clientKey, probar directo
     if ((resp.status === 404 || resp.status === 405) && clientKey) {
       const directResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(clientKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(clientKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -330,7 +330,7 @@ export async function testGeminiConnection(overrideKey?: string): Promise<{ ok: 
   } catch (e) {
     if (clientKey && e instanceof TypeError) {
       const directResp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(clientKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(clientKey)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
