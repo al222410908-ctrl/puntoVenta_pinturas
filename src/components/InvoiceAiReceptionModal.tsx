@@ -22,14 +22,9 @@ import {
   quickCreateProduct,
   registerPurchase,
 } from '../db/repos'
-import {
-  cleanCode,
-  compressInvoiceImage,
-  matchInvoiceItems,
-  normalizeAiUnit,
-  parseInvoiceWithAi,
-  type InvoiceReviewRow,
-} from '../lib/invoiceAi'
+import { cleanCode, compressInvoiceImage, matchInvoiceItems, normalizeAiUnit, parseInvoiceWithAi, type InvoiceReviewRow } from '../lib/invoiceAi'
+import { loadScannerSettings, useBarcodeScanner } from '../lib/scanner'
+import { sound } from '../lib/sound'
 import { UNITS, FRACTIONAL_UNITS } from '../lib/units'
 import { formatMoney, matchesSearch, round2 } from '../lib/utils'
 import { Button, Modal } from './ui'
@@ -56,9 +51,11 @@ export function InvoiceAiReceptionModal({
 
   // Conteo con escáner / dictado
   const [scanInput, setScanInput] = useState('')
+  const [unbilledScans, setUnbilledScans] = useState<{ key: string; name: string; code: string; qty: number }[]>([])
   const scanRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const [saving, setSaving] = useState(false)
+  const scannerCfg = useMemo(() => loadScannerSettings(), [])
 
   // Sub-estado para vincular manualmente o crear producto nuevo
   const [linkingRowId, setLinkingRowId] = useState<string | null>(null)
@@ -86,6 +83,7 @@ export function InvoiceAiReceptionModal({
     setSelectedSupplierId('')
     setRows([])
     setScanInput('')
+    setUnbilledScans([])
     setLinkingRowId(null)
     setCreatingRowId(null)
   }
@@ -219,18 +217,48 @@ export function InvoiceAiReceptionModal({
       const prod = row.matchedProductId ? productMap.get(row.matchedProductId) : undefined
       const label = prod?.name ?? row.raw.description
       if (next > row.raw.qty) {
+        sound.beep(380, 0.12)
         toast.warning(`⚠️ ¡Sobrante! ${label}: ${next} de ${row.raw.qty} facturados`)
       } else if (next === row.raw.qty) {
+        sound.beep(1150, 0.08)
         toast.success(`✅ ${label}: ¡Completo! (${next}/${row.raw.qty})`)
       } else {
+        sound.beep(880, 0.05)
         toast.success(`+${qtyToAdd} ${label} (${next}/${row.raw.qty})`, { duration: 1500 })
       }
       setScanInput('')
     } else {
-      toast.error(`⚠️ El código "${codePart}" NO viene en esta factura`)
+      // Buscar en el catálogo general para saber qué producto extra está pasando el repartidor
+      const catalogProd = products.find(
+        (p) => cleanCode(p.barcode ?? '') === q || cleanCode(p.purchaseCode ?? '') === q,
+      )
+      const extraKey = catalogProd ? catalogProd.id : q
+      const extraName = catalogProd ? catalogProd.name : `Código ${codePart}`
+      setUnbilledScans((prev) => {
+        const idx = prev.findIndex((x) => x.key === extraKey)
+        if (idx >= 0) {
+          return prev.map((x, i) => (i === idx ? { ...x, qty: round2(x.qty + qtyToAdd) } : x))
+        }
+        return [...prev, { key: extraKey, name: extraName, code: codePart, qty: qtyToAdd }]
+      })
+      setScanInput('')
+      sound.beep(300, 0.14)
+      toast.error(`🚨 NO venía en la factura: ${extraName}`)
     }
     scanRef.current?.focus()
   }
+
+  // Permitir pistolear en Fase 3 aunque el foco se haya salido del input
+  useBarcodeScanner(
+    (code) => {
+      if (document.activeElement !== scanRef.current) {
+        handleScan(code)
+      }
+    },
+    open && phase === 'count' && scannerCfg.enabled,
+    scannerCfg.suffix,
+    false,
+  )
 
   const missingItems = useMemo(
     () => activeRows.filter((r) => r.receivedQty < r.raw.qty),
@@ -770,9 +798,26 @@ export function InvoiceAiReceptionModal({
                 })}
             </div>
 
-            {/* Alerta clara de Faltantes / Sobrantes */}
-            {(missingItems.length > 0 || extraItems.length > 0) && (
-              <div className="rounded-xl border border-amber-300/80 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30 p-3 text-xs space-y-1">
+            {/* Barra resumen en vivo */}
+            <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/50 py-1.5 text-emerald-800 dark:text-emerald-300">
+                ✅ Completos: {activeRows.filter((r) => r.receivedQty === r.raw.qty).length}/{activeRows.length}
+              </div>
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 py-1.5 text-amber-800 dark:text-amber-300">
+                ❌ Faltantes: {missingItems.length}
+              </div>
+              <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 py-1.5 text-rose-700 dark:text-rose-300">
+                ⚠️ Sobrantes: {extraItems.length + unbilledScans.length}
+              </div>
+            </div>
+
+            {/* Alerta clara de Faltantes / Sobrantes / Cuadre */}
+            {missingItems.length === 0 && extraItems.length === 0 && unbilledScans.length === 0 ? (
+              <div className="rounded-xl border border-emerald-300 bg-emerald-50/80 dark:border-emerald-800 dark:bg-emerald-950/30 p-3 text-xs font-bold text-emerald-800 dark:text-emerald-300 text-center">
+                ✅ ¡Factura 100% cuadrada! Todo lo facturado llegó completo y sin sobrantes.
+              </div>
+            ) : (
+              <div className="rounded-xl border border-amber-300/80 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30 p-3 text-xs space-y-1.5">
                 {missingItems.length > 0 && (
                   <p className="font-bold text-amber-900 dark:text-amber-300">
                     ❌ Faltan por entregar ({missingItems.length}):{' '}
@@ -791,7 +836,7 @@ export function InvoiceAiReceptionModal({
                 )}
                 {extraItems.length > 0 && (
                   <p className="font-bold text-rose-700 dark:text-rose-300">
-                    ⚠️ Sobrantes ({extraItems.length}):{' '}
+                    ⚠️ Sobrantes de la factura ({extraItems.length}):{' '}
                     <span className="font-normal">
                       {extraItems
                         .map(
@@ -802,6 +847,14 @@ export function InvoiceAiReceptionModal({
                             }`,
                         )
                         .join(', ')}
+                    </span>
+                  </p>
+                )}
+                {unbilledScans.length > 0 && (
+                  <p className="font-bold text-rose-700 dark:text-rose-300">
+                    🚨 Escaneados que NO venían en la factura ({unbilledScans.length}):{' '}
+                    <span className="font-normal">
+                      {unbilledScans.map((u) => `${u.qty}× ${u.name}`).join(', ')}
                     </span>
                   </p>
                 )}
